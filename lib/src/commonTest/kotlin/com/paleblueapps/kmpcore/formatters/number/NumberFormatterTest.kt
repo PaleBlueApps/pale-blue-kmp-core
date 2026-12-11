@@ -188,6 +188,12 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parseAsDouble partially numeric text returns null`() {
+        val result = formatter.parseAsDouble("12abc", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
+    }
+
+    @Test
     fun `parseAsDouble empty string returns null`() {
         val result = formatter.parseAsDouble("", "en-US")
         assertNull(result, "Expected null for empty input")
@@ -239,6 +245,12 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parseAsInt partially numeric text returns null`() {
+        val result = formatter.parseAsInt("42abc", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
+    }
+
+    @Test
     fun `parseAsInt empty string returns null`() {
         val result = formatter.parseAsInt("", "en-US")
         assertNull(result, "Expected null for empty input")
@@ -280,6 +292,12 @@ class NumberFormatterTest {
     fun `parseAsLong invalid text returns null`() {
         val result = formatter.parseAsLong("xyz", "en-US")
         assertNull(result, "Expected null for invalid input")
+    }
+
+    @Test
+    fun `parseAsLong partially numeric text returns null`() {
+        val result = formatter.parseAsLong("123456789xyz", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
     }
 
     @Test
