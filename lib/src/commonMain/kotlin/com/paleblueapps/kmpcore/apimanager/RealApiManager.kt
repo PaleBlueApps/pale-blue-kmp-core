@@ -13,6 +13,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import kotlin.coroutines.cancellation.CancellationException
 
 internal class RealApiManager(
     private val baseUrl: String,
@@ -38,7 +39,13 @@ internal class RealApiManager(
             contentType?.let { contentType(it) }
             additional()
         }
-        return runCatching { client.request(httpRequest) }
+        return try {
+            Result.success(client.request(httpRequest))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            Result.failure(throwable)
+        }
     }
 
     override fun invalidateBearerTokens() {
