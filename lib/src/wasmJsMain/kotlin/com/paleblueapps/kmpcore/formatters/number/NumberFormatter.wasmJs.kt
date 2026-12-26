@@ -5,8 +5,11 @@ package com.paleblueapps.kmpcore.formatters.number
 @JsFun("(value, locale) => new Intl.NumberFormat(locale).format(value)")
 private external fun jsFormatNumber(value: Double, locale: String): String
 
-@JsFun("(locale) => new Intl.NumberFormat(locale).formatToParts(1234567.89)")
+@JsFun("(locale) => new Intl.NumberFormat(locale).formatToParts(-1234567.89)")
 private external fun jsGetNumberParts(locale: String): JsArray<JsAny>
+
+@JsFun("(locale) => new Intl.NumberFormat(locale, { useGrouping: false }).format(1234567890)")
+private external fun jsLocaleDigits(locale: String): String
 
 @JsFun("(part) => part.type")
 private external fun jsPartType(part: JsAny): String
@@ -42,25 +45,48 @@ internal object WasmJsNumberFormatter : NumberFormatter {
         }
 }
 
+/** Marks that locales such as Arabic and Persian add around a number, which carry no value. */
+private const val BIDI_MARKS = "\u061C\u200E\u200F"
+
+private fun String.withoutBidiMarks(): String = filterNot { it in BIDI_MARKS }
+
 private fun parseNumber(text: String, localeCode: String?): Double? {
     val locale = localeCode ?: jsDefaultLocale()
     val parts = jsGetNumberParts(locale)
 
     var decimalSep = "."
     var groupSep = ","
+    var minusSign = "-"
 
     for (i in 0 until parts.length) {
         val part = parts[i] ?: continue
         when (jsPartType(part)) {
-            "decimal" -> decimalSep = jsPartValue(part)
-            "group"   -> groupSep   = jsPartValue(part)
+            "decimal"   -> decimalSep = jsPartValue(part)
+            "group"     -> groupSep   = jsPartValue(part)
+            "minusSign" -> minusSign  = jsPartValue(part)
         }
     }
 
-    return text
-        .replace(groupSep, "")
-        .replace(decimalSep, ".")
+    // Locales such as Arabic, Persian, Bengali, Burmese and Nepali write numbers with their own
+    // digits, which Kotlin cannot read, so translate them back to 0-9 first.
+    val localeDigits = jsLocaleDigits(locale)
+    val withWesternDigits = buildString {
+        for (char in text.withoutBidiMarks()) {
+            val digit = localeDigits.indexOf(char)
+            append(if (digit >= 0) '0' + (digit + 1) % 10 else char)
+        }
+    }
+
+    return withWesternDigits
+        .replaceSeparator(groupSep, "")
+        .replaceSeparator(minusSign, "-")
+        .replaceSeparator(decimalSep, ".")
         .toDoubleOrNull()
+}
+
+private fun String.replaceSeparator(separator: String, replacement: String): String {
+    val cleaned = separator.withoutBidiMarks()
+    return if (cleaned.isEmpty()) this else replace(cleaned, replacement)
 }
 
 actual fun NumberFormatter(): NumberFormatter = WasmJsNumberFormatter
