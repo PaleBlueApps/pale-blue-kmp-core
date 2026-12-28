@@ -48,7 +48,9 @@ internal object WasmJsNumberFormatter : NumberFormatter {
     }
 }
 
-private fun String.toFiniteDoubleOrNull(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }
+/** Kotlin also reads its own literal suffixes, such as "12f" and "12d", which are not numbers here. */
+private fun String.toFiniteDoubleOrNull(): Double? =
+    takeIf { it.lastOrNull()?.isLetter() != true }?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
 /** Marks that locales such as Arabic and Persian add around a number, which carry no value. */
 private const val BIDI_MARKS = "\u061C\u200E\u200F"

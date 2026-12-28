@@ -82,7 +82,7 @@ mavenPublishing {
     coordinates(
         groupId = "com.paleblueapps",
         artifactId = "kmpcore",
-        version = "2.0.2"
+        version = "2.1.0"
     )
 
     pom {
