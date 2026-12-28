@@ -29,20 +29,26 @@ internal object WasmJsNumberFormatter : NumberFormatter {
         jsFormatNumber(value.toDouble(), localeCode ?: jsDefaultLocale())
 
     override fun parseAsDouble(text: String, localeCode: String?): Double? =
-        parseNumber(text, localeCode)
+        toPlainNumber(text, localeCode)?.toFiniteDoubleOrNull()
 
     override fun parseAsInt(text: String, localeCode: String?): Int? =
-        parseNumber(text, localeCode)?.let {
+        parseAsLong(text, localeCode)?.let {
             if (it >= Int.MIN_VALUE && it <= Int.MAX_VALUE) it.toInt() else null
         }
 
-    override fun parseAsLong(text: String, localeCode: String?): Long? =
-        parseNumber(text, localeCode)?.let {
-            if (it >= Long.MIN_VALUE.toDouble() && it <= Long.MAX_VALUE.toDouble()) it.toLong() else null
-        }
+    override fun parseAsLong(text: String, localeCode: String?): Long? {
+        val number = toPlainNumber(text, localeCode) ?: return null
+        // Long.MAX_VALUE.toDouble() rounds up to 2^63, the first value that does not fit.
+        return number.toLongOrNull() ?: number.toFiniteDoubleOrNull()
+            ?.takeIf { it >= Long.MIN_VALUE.toDouble() && it < Long.MAX_VALUE.toDouble() }
+            ?.toLong()
+    }
 }
 
-private fun parseNumber(text: String, localeCode: String?): Double? {
+private fun String.toFiniteDoubleOrNull(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }
+
+/** Returns [text] without grouping and with '.' as decimal separator, or null if it is malformed. */
+private fun toPlainNumber(text: String, localeCode: String?): String? {
     val locale = localeCode ?: jsDefaultLocale()
     val parts = jsGetNumberParts(locale)
 
@@ -57,10 +63,8 @@ private fun parseNumber(text: String, localeCode: String?): Double? {
         }
     }
 
-    return text
-        .replace(groupSep, "")
-        .replace(decimalSep, ".")
-        .toDoubleOrNull()
+    return normalizeNumberText(text, decimalSep.first(), groupSep.first())
+        ?.replace(decimalSep, ".")
 }
 
 actual fun NumberFormatter(): NumberFormatter = WasmJsNumberFormatter
