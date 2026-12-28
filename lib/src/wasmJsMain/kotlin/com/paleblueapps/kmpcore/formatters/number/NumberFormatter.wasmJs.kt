@@ -68,14 +68,13 @@ private fun parseNumber(text: String, localeCode: String?): Double? {
     }
 
     // Locales such as Arabic, Persian, Bengali, Burmese and Nepali write numbers with their own
-    // digits, which Kotlin cannot read, so translate them back to 0-9 first.
+    // digits, which Kotlin cannot read, so translate them back to 0-9 first. Digits are matched as
+    // strings because some scripts (Adlam, Chakma) need two chars per digit.
     val localeDigits = jsLocaleDigits(locale)
-    val withWesternDigits = buildString {
-        for (char in text.withoutBidiMarks()) {
-            val digit = localeDigits.indexOf(char)
-            append(if (digit >= 0) '0' + (digit + 1) % 10 else char)
+    val withWesternDigits = localeDigits.chunked(localeDigits.length / 10)
+        .foldIndexed(text.withoutBidiMarks()) { index, result, digit ->
+            result.replace(digit, ((index + 1) % 10).toString())
         }
-    }
 
     return withWesternDigits
         .replaceSeparator(groupSep, "")
