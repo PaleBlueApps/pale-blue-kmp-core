@@ -347,6 +347,11 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parse rejects Kotlin literal suffixes`() {
+        listOf("12f", "12F", "12d", "12D", "12L").forEach { assertRejected(it, "en-US") }
+    }
+
+    @Test
     fun `parse ignores surrounding whitespace`() {
         listOf("12 ", " 12", " 12 ", "12\n", "\u00A012\u00A0").forEach {
             assertEquals(12.0, formatter.parseAsDouble(it, "en-US"), "parseAsDouble(\"$it\")")
