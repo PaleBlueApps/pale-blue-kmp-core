@@ -13,7 +13,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
-import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal class RealApiManager(
     private val baseUrl: String,
@@ -41,9 +42,10 @@ internal class RealApiManager(
         }
         return try {
             Result.success(client.request(httpRequest))
-        } catch (cancellation: CancellationException) {
-            throw cancellation
         } catch (throwable: Throwable) {
+            // Rethrows only if the caller was cancelled. A CancellationException from inside the
+            // client (closed client, withTimeout in a token refresh) is a failure for a live caller.
+            currentCoroutineContext().ensureActive()
             Result.failure(throwable)
         }
     }
