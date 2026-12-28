@@ -76,7 +76,10 @@ class RatingServiceTest {
     }
 }
 
-internal class TestRatingService : RealRatingService() {
+/** Per platform, because Android's [RatingService] has an extra member to implement. */
+internal expect fun TestRatingService(): BaseTestRatingService
+
+internal abstract class BaseTestRatingService : RealRatingService() {
 
     val preferences = InMemoryPreferences()
     val shownDialogTitles = mutableListOf<String>()

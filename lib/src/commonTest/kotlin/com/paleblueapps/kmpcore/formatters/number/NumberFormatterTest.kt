@@ -188,6 +188,12 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parseAsDouble partially numeric text returns null`() {
+        val result = formatter.parseAsDouble("12abc", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
+    }
+
+    @Test
     fun `parseAsDouble empty string returns null`() {
         val result = formatter.parseAsDouble("", "en-US")
         assertNull(result, "Expected null for empty input")
@@ -239,6 +245,12 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parseAsInt partially numeric text returns null`() {
+        val result = formatter.parseAsInt("42abc", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
+    }
+
+    @Test
     fun `parseAsInt empty string returns null`() {
         val result = formatter.parseAsInt("", "en-US")
         assertNull(result, "Expected null for empty input")
@@ -283,6 +295,12 @@ class NumberFormatterTest {
     }
 
     @Test
+    fun `parseAsLong partially numeric text returns null`() {
+        val result = formatter.parseAsLong("123456789xyz", "en-US")
+        assertNull(result, "Expected null for text that is only partly a number")
+    }
+
+    @Test
     fun `parseAsLong empty string returns null`() {
         val result = formatter.parseAsLong("", "en-US")
         assertNull(result, "Expected null for empty input")
@@ -295,6 +313,91 @@ class NumberFormatterTest {
         val parsed = formatter.parseAsLong(formatted, "en-US")
         assertNotNull(parsed)
         assertEquals(original, parsed)
+    }
+
+    // ─── parseAs*: same result on every platform ──────────────────────────────
+
+    private fun assertRejected(text: String, locale: String) {
+        assertNull(formatter.parseAsDouble(text, locale), "parseAsDouble(\"$text\", $locale)")
+        assertNull(formatter.parseAsInt(text, locale), "parseAsInt(\"$text\", $locale)")
+        assertNull(formatter.parseAsLong(text, locale), "parseAsLong(\"$text\", $locale)")
+    }
+
+    @Test
+    fun `parse rejects a decimal separator from another locale`() {
+        // Reading these as grouping would turn 123.45 into 12345.
+        assertRejected("123.45", "de-DE")
+        assertRejected("123.45", "fr-FR")
+        assertRejected("123.456", "fr-FR")
+        assertRejected("123,45", "en-US")
+        assertRejected("1,5", "en-US")
+    }
+
+    @Test
+    fun `parse rejects misplaced grouping separators`() {
+        assertRejected("1,,234", "en-US")
+        assertRejected("1234,567", "en-US")
+        assertRejected("1.234,567", "en-US")
+        assertRejected("12.5.7", "en-US")
+    }
+
+    @Test
+    fun `parse rejects NaN and infinity`() {
+        listOf("NaN", "∞", "-∞", "Infinity").forEach { assertRejected(it, "en-US") }
+    }
+
+    @Test
+    fun `parse ignores surrounding whitespace`() {
+        listOf("12 ", " 12", " 12 ", "12\n", "\u00A012\u00A0").forEach {
+            assertEquals(12.0, formatter.parseAsDouble(it, "en-US"), "parseAsDouble(\"$it\")")
+            assertEquals(12, formatter.parseAsInt(it, "en-US"), "parseAsInt(\"$it\")")
+            assertEquals(12L, formatter.parseAsLong(it, "en-US"), "parseAsLong(\"$it\")")
+        }
+        assertRejected("   ", "en-US")
+    }
+
+    @Test
+    fun `parse accepts any kind of space where the locale groups with a space`() {
+        listOf("1 234,56", "1\u00A0234,56", "1\u202F234,56").forEach {
+            assertEquals(1234.56, formatter.parseAsDouble(it, "fr-FR"), "parseAsDouble(\"$it\")")
+        }
+    }
+
+    @Test
+    fun `grouping check counts digits encoded as surrogate pairs`() {
+        val chakmaOne = "\uD804\uDD37"
+        val group = chakmaOne.repeat(3)
+        assertEquals(chakmaOne + group, normalizeNumberText("$chakmaOne,$group", '.', ','))
+        assertNull(normalizeNumberText("$chakmaOne,$chakmaOne", '.', ','))
+    }
+
+    @Test
+    fun `parseAsLong handles the limits of Long`() {
+        assertEquals(Long.MAX_VALUE, formatter.parseAsLong("9223372036854775807", "en-US"))
+        assertEquals(Long.MIN_VALUE, formatter.parseAsLong("-9223372036854775808", "en-US"))
+        assertNull(formatter.parseAsLong("9223372036854775808", "en-US"))
+        assertNull(formatter.parseAsLong("99999999999999999999", "en-US"))
+        assertNull(formatter.parseAsLong("-99999999999999999999", "en-US"))
+        // 2^64 + 1: must not wrap around to 1.
+        assertNull(formatter.parseAsLong("18446744073709551617", "en-US"))
+        assertNull(formatter.parseAsInt("18446744073709551617", "en-US"))
+    }
+
+    @Test
+    fun `parse roundtrips formatted values in many locales`() {
+        val locales = listOf(
+            "en-US", "en-IN", "hi-IN", "de-DE", "de-CH", "de-AT", "fr-FR", "fr-CH", "es-ES",
+            "it-IT", "pt-BR", "pt-PT", "pl-PL", "ru-RU", "el-GR", "nl-NL", "ja-JP",
+        )
+        locales.forEach { locale ->
+            listOf(0.0, 0.5, 12.0, 999.99, 1234.56, 12345.0, 1234567.89, -1234567.89).forEach {
+                val text = formatter.format(it, locale)
+                assertEquals(it, formatter.parseAsDouble(text, locale), "\"$text\" in $locale")
+            }
+            val text = formatter.format(-1234567, locale)
+            assertEquals(-1234567, formatter.parseAsInt(text, locale), "\"$text\" in $locale")
+            assertEquals(-1234567L, formatter.parseAsLong(text, locale), "\"$text\" in $locale")
+        }
     }
 
     // ─── roundtrip in locales that do not write numbers the English way ───────

@@ -32,25 +32,34 @@ internal object WasmJsNumberFormatter : NumberFormatter {
         jsFormatNumber(value.toDouble(), localeCode ?: jsDefaultLocale())
 
     override fun parseAsDouble(text: String, localeCode: String?): Double? =
-        parseNumber(text, localeCode)
+        toPlainNumber(text, localeCode)?.toFiniteDoubleOrNull()
 
     override fun parseAsInt(text: String, localeCode: String?): Int? =
-        parseNumber(text, localeCode)?.let {
+        parseAsLong(text, localeCode)?.let {
             if (it >= Int.MIN_VALUE && it <= Int.MAX_VALUE) it.toInt() else null
         }
 
-    override fun parseAsLong(text: String, localeCode: String?): Long? =
-        parseNumber(text, localeCode)?.let {
-            if (it >= Long.MIN_VALUE.toDouble() && it <= Long.MAX_VALUE.toDouble()) it.toLong() else null
-        }
+    override fun parseAsLong(text: String, localeCode: String?): Long? {
+        val number = toPlainNumber(text, localeCode) ?: return null
+        // Long.MAX_VALUE.toDouble() rounds up to 2^63, the first value that does not fit.
+        return number.toLongOrNull() ?: number.toFiniteDoubleOrNull()
+            ?.takeIf { it >= Long.MIN_VALUE.toDouble() && it < Long.MAX_VALUE.toDouble() }
+            ?.toLong()
+    }
 }
+
+private fun String.toFiniteDoubleOrNull(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }
 
 /** Marks that locales such as Arabic and Persian add around a number, which carry no value. */
 private const val BIDI_MARKS = "\u061C\u200E\u200F"
 
 private fun String.withoutBidiMarks(): String = filterNot { it in BIDI_MARKS }
 
-private fun parseNumber(text: String, localeCode: String?): Double? {
+/**
+ * Returns [text] with 0-9 as digits, '-' as minus sign, '.' as decimal separator and no grouping,
+ * or null if it is malformed.
+ */
+private fun toPlainNumber(text: String, localeCode: String?): String? {
     val locale = localeCode ?: jsDefaultLocale()
     val parts = jsGetNumberParts(locale)
 
@@ -76,16 +85,12 @@ private fun parseNumber(text: String, localeCode: String?): Double? {
             result.replace(digit, ((index + 1) % 10).toString())
         }
 
-    return withWesternDigits
-        .replaceSeparator(groupSep, "")
-        .replaceSeparator(minusSign, "-")
-        .replaceSeparator(decimalSep, ".")
-        .toDoubleOrNull()
-}
-
-private fun String.replaceSeparator(separator: String, replacement: String): String {
-    val cleaned = separator.withoutBidiMarks()
-    return if (cleaned.isEmpty()) this else replace(cleaned, replacement)
+    val decimalSeparator = decimalSep.withoutBidiMarks().first()
+    return normalizeNumberText(
+        text = withWesternDigits.replace(minusSign.withoutBidiMarks(), "-"),
+        decimalSeparator = decimalSeparator,
+        groupingSeparator = groupSep.withoutBidiMarks().first(),
+    )?.replace(decimalSeparator, '.')
 }
 
 actual fun NumberFormatter(): NumberFormatter = WasmJsNumberFormatter
