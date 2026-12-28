@@ -1,13 +1,11 @@
 package com.paleblueapps.kmpcore.rating
 
 import com.paleblueapps.kmpcore.preferencesmanager.BasePreferencesManager
-import com.paleblueapps.kmpcore.utilities.fromEpochMilliseconds
-import com.paleblueapps.kmpcore.utilities.now
-import com.paleblueapps.kmpcore.utilities.toEpochMilliseconds
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.daysUntil
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /**
  * Interface for managing the app rating and feedback flow. It provides methods for configuring
@@ -101,15 +99,15 @@ internal abstract class RealRatingService : RatingService {
         setReviewActionsCount(getReviewActionsCount() + 1)
     }
 
+    @OptIn(ExperimentalTime::class)
     override suspend fun startRatingFlow(listener: suspend (RatingEvent) -> Unit) {
         if (getHasReviewedApp()) return
+        val now = Clock.System.now()
         getLastPromptForReviewMillis()?.let {
-            val lastPromptForReviewDate = LocalDate.fromEpochMilliseconds(it)
-            val daysSinceLastPrompt = lastPromptForReviewDate.daysUntil(LocalDate.now())
-            if (daysSinceLastPrompt < snoozeDuration.inWholeDays) return
+            if (now - Instant.fromEpochMilliseconds(it) < snoozeDuration) return
         }
         if (getReviewActionsCount() < minActionsNeededForAskingReview) return
-        setLastPromptForReviewMillis(LocalDate.now().toEpochMilliseconds())
+        setLastPromptForReviewMillis(now.toEpochMilliseconds())
 
         when (showDialog(ratingDialogConfig)) {
             DialogResult.Positive -> {

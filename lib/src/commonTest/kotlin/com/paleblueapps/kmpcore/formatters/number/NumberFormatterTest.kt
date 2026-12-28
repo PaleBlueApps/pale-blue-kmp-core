@@ -399,4 +399,22 @@ class NumberFormatterTest {
             assertEquals(-1234567L, formatter.parseAsLong(text, locale), "\"$text\" in $locale")
         }
     }
+
+    // ─── roundtrip in locales that do not write numbers the English way ───────
+
+    @Test
+    fun `parseAsDouble roundtrip with format for a negative amount in sv-SE`() {
+        val formatted = formatter.format(-1234.56, "sv-SE")
+        val parsed = formatter.parseAsDouble(formatted, "sv-SE")
+        assertEquals(-1234.56, parsed, "Could not read back $formatted")
+    }
+
+    @Test
+    fun `parseAsDouble roundtrip with format for a locale with its own digits`() {
+        listOf("ar-EG", "fa-IR", "bn-BD", "ne-NP", "ff-Adlm", "ccp-BD").forEach { locale ->
+            val formatted = formatter.format(1234.56, locale)
+            val parsed = formatter.parseAsDouble(formatted, locale)
+            assertEquals(1234.56, parsed, "Could not read back $formatted in $locale")
+        }
+    }
 }
